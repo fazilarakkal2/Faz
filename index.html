@@ -112,7 +112,7 @@ $('go').onclick=async()=>{
     try{await runTransaction(db,async t=>{
       const r=doc(db,'usernames',u);if((await t.get(r)).exists())throw new Error('taken');
       t.set(r,{uid});t.set(doc(db,'users',uid),{username:u});});
-    }catch(x){await c.user.delete();signing=false;return say('That username is taken. Pick another.')}
+    }catch(x){await c.user.delete().catch(()=>{});signing=false;return say(x.message==='taken'?'That username is taken. Pick another.':'Database error: '+(x.code||x.message))}
     sendEmailVerification(c.user).catch(()=>{});
     signing=false;me=uid;boot();
   }catch(x){signing=false;say(x.message.replace('Firebase: ',''))}
