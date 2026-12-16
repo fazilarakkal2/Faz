@@ -535,5 +535,43 @@ function endCall(remote){
 }
 $('hang').onclick=()=>endCall();
 $('vc').onclick=()=>startCall(false);$('vid').onclick=()=>startCall(true);
+  // ---------- Chat wallpaper ----------
+(()=>{
+  const css=document.createElement('style');
+  css.textContent='.wpbtns{display:flex;gap:8px;flex-wrap:wrap}';
+  document.head.append(css);
+  const holder=$('sMsg').parentElement;
+  const h=document.createElement('b');h.textContent='Chat wallpaper';h.style.marginTop='10px';
+  const row=document.createElement('div');row.className='wpbtns';
+  const pick=document.createElement('button');pick.textContent='Choose photo';
+  const rm=document.createElement('button');rm.textContent='Remove';rm.className='end';
+  const fi=document.createElement('input');fi.type='file';fi.accept='image/*';fi.hidden=true;
+  row.append(pick,rm,fi);
+  holder.insertBefore(h,$('sMsg'));holder.insertBefore(row,$('sMsg'));
+  pick.onclick=()=>fi.click();
+  fi.onchange=e=>{
+    const f=e.target.files[0];e.target.value='';if(!f)return;
+    const img=new Image();
+    img.onload=()=>{
+      const s=Math.min(1,960/Math.max(img.width,img.height)),c=document.createElement('canvas');
+      c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);
+      c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+      URL.revokeObjectURL(img.src);
+      const d=c.toDataURL('image/jpeg',0.6);
+      if(d.length>700000)return sm('Photo is too big. Try another one.');
+      updateDoc(doc(db,'users',me),{wall:d}).then(()=>sm('Wallpaper saved.')).catch(x=>sm(x.message));
+    };
+    img.onerror=()=>sm('Could not read that photo.');
+    img.src=URL.createObjectURL(f);
+  };
+  rm.onclick=()=>updateDoc(doc(db,'users',me),{wall:''}).then(()=>sm('Wallpaper removed.')).catch(x=>sm(x.message));
+  let applied=null;
+  setInterval(()=>{
+    const w=(me&&myDoc.wall)||'';if(w===applied)return;applied=w;
+    const m=$('msgs');
+    m.style.backgroundImage=w?'linear-gradient(rgba(0,0,0,.3),rgba(0,0,0,.3)),url("'+w+'")':'';
+    m.style.backgroundSize='cover';m.style.backgroundPosition='center';
+  },800);
+})();
 </script>
 </body></html>
