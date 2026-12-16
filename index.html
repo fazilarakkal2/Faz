@@ -573,5 +573,140 @@ $('vc').onclick=()=>startCall(false);$('vid').onclick=()=>startCall(true);
     m.style.backgroundSize='cover';m.style.backgroundPosition='center';
   },800);
 })();
+  // ---------- Round 3: reply, reactions, edit, copy, forward ----------
+(()=>{
+  const css=document.createElement('style');
+  css.textContent='.m{cursor:pointer}.quote{border-left:3px solid var(--acc);padding:2px 8px;margin-bottom:4px;font-size:13px;color:var(--mute);background:rgba(127,127,127,.12);border-radius:4px}.rx{margin-top:4px;font-size:15px}#rbar{display:flex;align-items:center;gap:8px;padding:6px 14px;background:var(--panel);border-top:1px solid var(--line);font-size:14px;color:var(--mute)}#rbar span{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}#actBox,#fwdBox{position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:10;display:flex;align-items:center;justify-content:center;padding:20px}#fwdBox .card{max-height:70vh;overflow-y:auto}.emos{display:flex;justify-content:space-between}.eb{background:transparent;font-size:28px;padding:4px 6px}';
+  document.head.append(css);
+  document.body.insertAdjacentHTML('beforeend',
+    '<div id="actBox" hidden><div class="card"><div id="actEmo" class="emos"></div>'+
+    '<button id="aReply">Reply</button><button id="aCopy">Copy</button><button id="aFwd">Forward</button><button id="aEdit">Edit</button>'+
+    '<button class="ghost" id="aClose">Close</button></div></div>'+
+    '<div id="fwdBox" hidden><div class="card"><b>Forward to...</b><div id="fwdList"></div><button class="ghost" id="fwdNo">Cancel</button></div></div>');
+  const bar=document.createElement('div');bar.id='rbar';bar.hidden=true;
+  bar.innerHTML='<span id="rtxt"></span><button class="ghost" id="rX">Cancel</button>';
+  $('msgs').after(bar);
+  $('txt').placeholder='Message';
+
+  let act=null,replyTo=null,editing=null;
+  const closeAct=()=>{$('actBox').hidden=true};
+  function showBar(){
+    if(editing){bar.hidden=false;$('rtxt').textContent='Editing: '+editing.text.slice(0,60)}
+    else if(replyTo){bar.hidden=false;$('rtxt').textContent='Replying to: '+replyTo.text.slice(0,60)}
+    else bar.hidden=true;
+  }
+  $('rX').onclick=()=>{replyTo=null;if(editing){editing=null;$('txt').value=''}showBar()};
+
+  // emoji buttons
+  ['👍','❤️','😂','😮','😢','🙏'].forEach(em=>{
+    const b=document.createElement('button');b.className='eb';b.textContent=em;
+    b.onclick=()=>{
+      const cur=(act.m.react||{})[me];
+      updateDoc(act.d.ref,{['react.'+me]:cur===em?'':em}).catch(()=>{});
+      closeAct();
+    };
+    $('actEmo').append(b);
+  });
+
+  function openAct(d,m,mine,pending){
+    act={d,m,mine,pending};
+    $('actEmo').hidden=pending;$('aReply').hidden=pending;$('aFwd').hidden=pending;
+    $('aCopy').hidden=!m.text;$('aEdit').hidden=!(mine&&m.text);
+    $('actBox').hidden=false;
+  }
+  $('aClose').onclick=closeAct;
+  $('aReply').onclick=()=>{
+    const m=act.m;
+    replyTo={id:act.d.id,from:m.from,text:m.text||(m.image?'Photo':m.audio?'Voice message':'')};
+    editing=null;closeAct();showBar();$('txt').focus();
+  };
+  $('aEdit').onclick=()=>{
+    editing={ref:act.d.ref,text:act.m.text};replyTo=null;
+    $('txt').value=act.m.text;closeAct();showBar();$('txt').focus();
+  };
+  $('aCopy').onclick=async()=>{
+    closeAct();const t=act.m.text||'';
+    try{await navigator.clipboard.writeText(t)}catch{prompt('Copy this message:',t)}
+  };
+  $('aFwd').onclick=()=>{
+    closeAct();const box=$('fwdList');box.innerHTML='';
+    Object.keys(cData).forEach(id=>{
+      const c=cData[id];if(!c.u)return;
+      const r=document.createElement('div');r.className='row';r.textContent='@'+c.u.username;
+      r.onclick=()=>{
+        const m=act.m,x={from:me,seen:false,rd:false,t:serverTimestamp(),fwd:true};
+        if(m.text)x.text=m.text;if(m.image)x.image=m.image;if(m.audio)x.audio=m.audio;
+        addDoc(collection(db,'chats',cid(me,id),'messages'),x)
+          .then(()=>alert('Forwarded to @'+c.u.username)).catch(e=>alert(e.message));
+        $('fwdBox').hidden=true;
+      };
+      box.append(r);
+    });
+    $('fwdBox').hidden=false;
+  };
+  $('fwdNo').onclick=()=>{$('fwdBox').hidden=true};
+
+  // send / edit / reply
+  const doSend=()=>{
+    const t=$('txt').value.trim();if(!t)return;
+    if(blockedByMe())return alert('Unblock @'+peer.name+' to send messages.');
+    if(editing){
+      const ref=editing.ref;editing=null;showBar();$('txt').value='';
+      updateDoc(ref,{text:t,edited:true}).catch(()=>{});return;
+    }
+    $('txt').value='';stopTyping();
+    const x={text:t};
+    if(replyTo){x.reply={id:replyTo.id,from:replyTo.from,text:replyTo.text};replyTo=null;showBar()}
+    sendMsg(x);
+  };
+  $('send').onclick=()=>{if(lpFired){lpFired=false;return}doSend()};
+  $('txt').onkeydown=e=>{if(e.key==='Enter')doSend()};
+  const oldBack=$('back').onclick;
+  $('back').onclick=()=>{replyTo=null;editing=null;showBar();oldBack()};
+
+  // new message drawing
+  render=function(){
+    if(!lastSnap||$('chat').hidden)return;
+    const box=$('msgs'),now=Date.now(),items=[],blocked=myDoc.blocked||[];let next=Infinity;
+    const keep=box.scrollHeight-box.scrollTop-box.clientHeight<80,prev=box.scrollTop;
+    box.innerHTML='';
+    lastSnap.forEach(d=>{
+      const m=d.data(),mine=m.from===me,at=m.at||0;
+      if(!mine&&blocked.includes(m.from))return;
+      if(at>now){next=Math.min(next,at);if(!mine)return}
+      items.push({d,m,mine,at,key:at||(m.t?m.t.toMillis():now)});
+    });
+    items.sort((a,b)=>a.key-b.key);
+    items.forEach(({d,m,mine,at,key})=>{
+      const e=document.createElement('div');e.className='m'+(mine?' me':'');
+      if(m.fwd){const f=document.createElement('div');f.className='quote';f.textContent='Forwarded';e.append(f)}
+      if(m.reply){const q=document.createElement('div');q.className='quote';q.textContent=(m.reply.from===me?'You: ':'')+(m.reply.text||'').slice(0,80);e.append(q)}
+      if(m.audio){const a=document.createElement('audio');a.controls=true;a.src=m.audio;e.append(a)}
+      else if(m.image){const i=document.createElement('img');i.src=m.image;e.append(i)}
+      else e.append(document.createTextNode(m.text||''));
+      const rc={};Object.values(m.react||{}).forEach(v=>{if(v)rc[v]=(rc[v]||0)+1});
+      if(Object.keys(rc).length){const r=document.createElement('div');r.className='rx';r.textContent=Object.entries(rc).map(([k,v])=>k+(v>1?' '+v:'')).join('  ');e.append(r)}
+      const meta=document.createElement('div');meta.className='meta';
+      const pending=at>now;
+      if(mine){
+        meta.append(document.createTextNode((pending?'Scheduled for ':'')+(m.edited?'edited · ':'')+fmt(key)+' '));
+        if(!pending){const tick=document.createElement('span');tick.textContent=m.seen?'✓✓':'✓';tick.className=m.seen?'seen':'';meta.append(tick)}
+        const del=document.createElement('span');del.textContent=pending?'Cancel':'Delete';del.className='del';
+        del.onclick=()=>{if(confirm(pending?'Cancel this scheduled message?':'Delete this message?'))deleteDoc(d.ref).catch(()=>{})};
+        meta.append(del);
+      }else{
+        meta.textContent=(m.edited?'edited · ':'')+fmt(key);
+        if(!m.rd)updateDoc(d.ref,myDoc.hideSeen?{rd:true}:{rd:true,seen:true}).catch(()=>{});
+      }
+      e.append(meta);
+      e.onclick=ev=>{if(ev.target.closest('.del,audio'))return;openAct(d,m,mine,pending)};
+      box.append(e);
+    });
+    if(keep)box.scrollTop=box.scrollHeight;else box.scrollTop=prev;
+    clearTimeout(schTimer);
+    if(next<Infinity)schTimer=setTimeout(render,Math.min(next-now+500,2147000000));
+  };
+  render();
+})();
 </script>
 </body></html>
