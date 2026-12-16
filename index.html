@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Faz</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#12202b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<style>
+:root{--bg:#12202b;--panel:#1b2f3e;--line:#2b4557;--ink:#eef3f6;--mute:#8fa6b5;--gold:#f2b84b;--acc:#f2b84b;--me:#285b73;--red:#d9534f;--green:#3aa76d}
+:root[data-theme=light]{--bg:#f3f6f8;--panel:#ffffff;--line:#d3dce3;--ink:#12202b;--mute:#5b7183;--acc:#9a5f00;--me:#d5ebf8;--green:#1f8a52}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.4 Georgia,"Times New Roman",serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+[hidden]{display:none!important}
+.screen{height:100%;display:flex;flex-direction:column;max-width:560px;margin:0 auto}
+h1{font-size:44px;margin:0;color:var(--acc);letter-spacing:-1px}
+input,button,select{font:inherit;color:inherit}
+input,select{width:100%;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:13px;margin:6px 0}
+input:focus,button:focus-visible{outline:2px solid var(--acc)}
+button{background:var(--gold);color:#12202b;border:0;border-radius:10px;padding:12px 16px;font-weight:700;cursor:pointer}
+button.ghost{background:transparent;color:var(--acc);padding:8px}
+.pad{padding:24px}
+#auth{justify-content:center}
+#msg{color:#e0705f;min-height:22px;font-size:14px}
+.bar{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line);background:var(--panel)}
+.bar b{flex:1}
+.row{display:flex;align-items:center;gap:12px;padding:12px 18px;border-bottom:1px solid var(--line);cursor:pointer;font-size:18px}
+.row:active{background:var(--panel)}
+.rt{flex:1;display:flex;flex-direction:column;min-width:0}
+.rt small{color:var(--mute);font-size:13px}
+.badge{background:var(--green);color:#fff;border-radius:12px;padding:2px 9px;font-size:13px}
+.av{border-radius:50%;object-fit:cover;background:var(--me);color:var(--ink);text-align:center;display:inline-block;flex:none;font-weight:700}
+.empty{padding:24px;color:var(--mute)}
+#msgs{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:6px}
+.m{max-width:80%;padding:9px 12px;border-radius:14px 14px 14px 3px;background:var(--panel);border:1px solid var(--line);word-wrap:break-word}
+.m.me{align-self:flex-end;background:var(--me);border-radius:14px 14px 3px 14px}
+.m audio{max-width:220px;height:36px}
+.m img{max-width:100%;border-radius:10px;display:block}
+.meta{font-size:12px;color:var(--mute);text-align:left;margin-top:2px}
+.m.me .meta{text-align:right}
+.meta .seen{color:var(--acc)}
+.del{cursor:pointer;margin-left:8px;text-decoration:underline}
+#typ{display:block;font-size:13px;font-weight:400;min-height:18px}
+.compose{display:flex;gap:6px;padding:10px;border-top:1px solid var(--line);background:var(--panel)}
+.compose input{margin:0}
+.compose button{padding:12px}
+#send{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+#sched,#prof{position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:10;display:flex;align-items:center;justify-content:center;padding:20px}
+.card{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:18px;width:100%;max-width:360px;display:flex;flex-direction:column;gap:10px}
+.chk{display:flex;align-items:center;gap:8px}
+.chk input{width:auto;margin:0}
+#call,#incoming{position:fixed;inset:0;background:#0a141b;color:#eef3f6;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px}
+#remote{width:100%;flex:1;object-fit:cover;background:#000}
+#local{position:absolute;right:12px;top:calc(12px + env(safe-area-inset-top));width:96px;border-radius:10px;background:#222}
+#call .ctl{padding:16px 0 calc(16px + env(safe-area-inset-bottom))}
+.end{background:var(--red);color:#fff}.ok{background:var(--green);color:#fff}
+</style></head><body>
+
+<div id="auth" class="screen pad">
+  <h1>Faz</h1>
+  <p style="color:var(--mute);margin:4px 0 18px">Chat and call your friends.</p>
+  <input id="un" placeholder="Username (letters, numbers, _)" autocapitalize="none" autocomplete="username" hidden>
+  <input id="em" type="email" placeholder="Email" autocapitalize="none" autocomplete="email">
+  <input id="pw" type="password" placeholder="Password (6+ characters)" autocomplete="current-password">
+  <div id="msg"></div>
+  <button id="go">Log in</button>
+  <button class="ghost" id="swap">New here? Create account</button>
+  <button class="ghost" id="forgot">Forgot password?</button>
+</div>
+
+<div id="list" class="screen" hidden>
+  <div class="bar"><b id="who"></b><button class="ghost" id="setBtn">Settings</button><button class="ghost" id="out">Log out</button></div>
+  <div style="padding:10px 14px 0;display:flex;gap:6px">
+    <input id="addname" placeholder="Add friend by username" autocapitalize="none" style="margin:0">
+    <button id="add">Add</button>
+  </div>
+  <div style="padding:6px 14px 0"><input id="find" placeholder="Search friends" autocapitalize="none"></div>
+  <div style="padding:0 14px 6px"><button class="ghost" id="invite" style="padding:4px 0">Copy my invite link</button></div>
+  <div id="contacts" style="overflow-y:auto;flex:1"></div>
+</div>
+
+<div id="settings" class="screen" hidden>
+  <div class="bar"><button class="ghost" id="sBack">Back</button><b>Settings</b></div>
+  <div style="overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:8px">
+    <div style="display:flex;align-items:center;gap:14px"><span id="sav"></span><button id="sPic">Change picture</button><input id="sFile" type="file" accept="image/*" hidden></div>
+    <b style="margin-top:10px">Theme</b>
+    <select id="sTheme"><option value="dark">Dark</option><option value="light">Light</option></select>
+    <b style="margin-top:10px">Privacy</b>
+    <label class="chk"><input type="checkbox" id="sHide"> Hide my last seen and read ticks</label>
+    <b style="margin-top:10px">Change username</b>
+    <input id="sUn" placeholder="New username" autocapitalize="none">
+    <button id="sUnGo">Save username</button>
+    <b style="margin-top:10px">Change password</b>
+    <input id="sOld" type="password" placeholder="Current password">
+    <input id="sNew" type="password" placeholder="New password (6+ characters)">
+    <button id="sPwGo">Save password</button>
+    <b style="margin-top:10px">Delete my account</b>
+    <input id="sDel" type="password" placeholder="Type your password">
+    <button class="end" id="sDelGo">Delete account</button>
+    <div id="sMsg" style="min-height:22px;color:var(--acc)"></div>
+  </div>
+</div>
+
+<div id="chat" class="screen" hidden>
+  <div class="bar">
+    <button class="ghost" id="back">Back</button>
+    <div id="hinfo" style="flex:1;display:flex;align-items:center;gap:10px;cursor:pointer;min-width:0">
+      <span id="hav"></span>
+      <b><span id="title"></span><small id="typ"></small></b>
+    </div>
+    <button class="ghost" id="vc" aria-label="Voice call">Call</button>
+    <button class="ghost" id="vid" aria-label="Video call">Video</button>
+  </div>
+  <div id="msgs"></div>
+  <div class="compose">
+    <button id="mic" aria-label="Record voice message">Mic</button>
+    <button id="photo" aria-label="Send photo">Photo</button>
+    <input id="file" type="file" accept="image/*" hidden>
+    <input id="txt" placeholder="Message (hold Send to schedule)" autocomplete="off">
+    <button id="send" aria-label="Send. Hold to schedule">Send</button>
+  </div>
+</div>
+
+<div id="prof" hidden>
+  <div class="card" style="align-items:center;text-align:center">
+    <span id="pav"></span><b id="pname" style="font-size:20px"></b>
+    <div id="pst" style="color:var(--mute)"></div>
+    <button class="end" id="pBlk"></button>
+    <button class="ghost" id="pClose">Close</button>
+  </div>
+</div>
+
+<div id="sched" hidden>
+  <div class="card">
+    <b>Send later</b>
+    <div style="color:var(--mute);font-size:14px">Pick the date and time your friend will see this message.</div>
+    <input id="when" type="datetime-local">
+    <div style="display:flex;gap:10px;justify-content:flex-end">
+      <button class="ghost" id="schNo">Cancel</button>
+      <button id="schOk">Schedule</button>
+    </div>
+  </div>
+</div>
+
+<div id="incoming" hidden>
+  <h1 style="font-size:30px" id="callerName"></h1><div style="color:#8fa6b5">is calling you</div>
+  <div style="display:flex;gap:14px"><button class="end" id="dec">Decline</button><button class="ok" id="acc">Answer</button></div>
+</div>
+
+<div id="call" hidden>
+  <video id="remote" autoplay playsinline></video>
+  <video id="local" autoplay playsinline muted></video>
+  <div class="ctl"><button class="end" id="hang">End call</button></div>
+</div>
+
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,createUserWithEmailAndPassword,signInWithEmailAndPassword,onAuthStateChanged,signOut,sendPasswordResetEmail,sendEmailVerification,EmailAuthProvider,reauthenticateWithCredential,updatePassword,deleteUser} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,doc,getDoc,getDocs,setDoc,updateDoc,addDoc,deleteDoc,collection,onSnapshot,query,where,orderBy,serverTimestamp,arrayUnion,arrayRemove,runTransaction} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const firebaseConfig={apiKey:"AIzaSyD1R6bjk1qgNRPuUl21CYx1-Ru8_gKMWUk",authDomain:"faz-chat-5350f.firebaseapp.com",projectId:"faz-chat-5350f",storageBucket:"faz-chat-5350f.firebasestorage.app",messagingSenderId:"640560696335",appId:"1:640560696335:web:5cab3ae20f1b4356ffe77a"};
+
+const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
+const $=id=>document.getElementById(id);
+const say=t=>$('msg').textContent=t;
+const show=n=>['auth','list','chat','settings'].forEach(s=>$(s).hidden=s!==n);
+const cid=(a,b)=>[a,b].sort().join('_');
+const fmt=ms=>new Date(ms).toLocaleString([],{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+let me,myName,myDoc={},peer,peerDoc=null,typingOn=false,signing=false,mode='login';
+let unsubMsgs,unsubTyp,unsubPeer,unsubMe,unsubC,unsubCalls,cSubs=[],cData={},typTimer,lastSnap,schTimer;
+
+// ---------- Theme ----------
+const theme=()=>{try{return localStorage.getItem('faz-theme')||'dark'}catch{return 'dark'}};
+const applyTheme=()=>{document.documentElement.dataset.theme=theme()};
+applyTheme();
+
+// ---------- Small helpers ----------
+function avatar(p,name,s){
+  const e=document.createElement(p?'img':'span');e.className='av';e.style.width=e.style.height=s+'px';
+  if(p)e.src=p;else{e.textContent=((name||'?')[0]||'?').toUpperCase();e.style.lineHeight=s+'px';e.style.fontSize=Math.round(s*.45)+'px'}
+  return e;
+}
+function squarePic(f,size,cb){
+  const img=new Image();
+  img.onload=()=>{
+    const s=Math.min(img.width,img.height),c=document.createElement('canvas');c.width=c.height=size;
+    c.getContext('2d').drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,size,size);
+    URL.revokeObjectURL(img.src);cb(c.toDataURL('image/jpeg',0.7));
+  };
+  img.onerror=()=>alert('Could not read that photo.');
+  img.src=URL.createObjectURL(f);
+}
+function statusText(u){
+  if(!u||u.hideSeen)return '';
+  const o=u.online||0;if(!o)return '';
+  return Date.now()-o<75000?'online':'last seen '+fmt(o);
+}
+function cleanup(){
+  [unsubC,unsubMe,unsubCalls,unsubMsgs,unsubTyp,unsubPeer].forEach(f=>f&&f());
+  cSubs.forEach(f=>f());cSubs=[];cData={};
+  unsubC=unsubMe=unsubCalls=unsubMsgs=unsubTyp=unsubPeer=null;
+  clearTimeout(schTimer);lastSnap=null;
+}
+
+// ---------- Sign up / log in ----------
+$('swap').onclick=()=>{mode=mode==='login'?'signup':'login';$('un').hidden=mode==='login';$('go').textContent=mode==='login'?'Log in':'Create account';$('swap').textContent=mode==='login'?'New here? Create account':'Have an account? Log in';say('')};
+$('go').onclick=async()=>{
+  const e=$('em').value.trim(),p=$('pw').value;say('');
+  try{
+    if(mode==='login'){await signInWithEmailAndPassword(auth,e,p);return}
+    const u=$('un').value.trim().toLowerCase();
+    if(!/^[a-z0-9_]{3,20}$/.test(u))return say('Username: 3-20 letters, numbers or _');
+    signing=true;
+    const c=await createUserWithEmailAndPassword(auth,e,p),uid=c.user.uid;
+    try{await runTransaction(db,async t=>{
+      const r=doc(db,'usernames',u);if((await t.get(r)).exists())throw new Error('taken');
+      t.set(r,{uid});t.set(doc(db,'users',uid),{username:u});});
+    }catch(x){await c.user.delete().catch(()=>{});signing=false;return say(x.message==='taken'?'That username is taken. Pick another.':'Database error: '+(x.code||x.message))}
+    sendEmailVerification(c.user).catch(()=>{});
+    signing=false;me=uid;boot();
+  }catch(x){signing=false;say(x.message.replace('Firebase: ',''))}
+};
+$('forgot').onclick=async()=>{const e=$('em').value.trim();if(!e)return say('Type your email first.');
+  try{await sendPasswordResetEmail(auth,e);say('Reset link sent. Check your email.')}catch(x){say(x.message)}};
+$('out').onclick=()=>signOut(auth);
+onAuthStateChanged(auth,u=>{if(signing)return;if(!u){me=null;cleanup();show('auth');return}me=u.uid;boot()});
+
+async function boot(){
+  cleanup();
+  const s=await getDoc(doc(db,'users',me));if(!s.exists())return;
+  myDoc=s.data();myName=myDoc.username;$('who').textContent='@'+myName;show('list');
+  unsubMe=onSnapshot(doc(db,'users',me),x=>{if(x.exists()){myDoc=x.data();myName=myDoc.username;render();drawList()}});
+  beat();watchContacts();watchCalls();
+  const a=new URLSearchParams(location.search).get('add');
+  if(a){history.replaceState({},'',location.pathname);addFriend(a)}
+}
+
+// ---------- Online / last seen ----------
+function beat(){if(me)updateDoc(doc(db,'users',me),{online:Date.now()}).catch(()=>{})}
+setInterval(()=>{if(me&&!document.hidden)beat();if(me){drawList();updHead()}},30000);
+document.addEventListener('visibilitychange',beat);
+
+// ---------- Contacts, search, unread ----------
+function watchContacts(){
+  unsubC&&unsubC();
+  unsubC=onSnapshot(collection(db,'users',me,'contacts'),s=>{
+    cSubs.forEach(f=>f());cSubs=[];const keep={};
+    s.forEach(d=>{
+      const uid=d.id;keep[uid]=cData[uid]||{name:d.data().username,u:null,ats:[]};
+      cSubs.push(onSnapshot(doc(db,'users',uid),x=>{if(cData[uid]){cData[uid].u=x.exists()?x.data():null;drawList()}}));
+      cSubs.push(onSnapshot(query(collection(db,'chats',cid(me,uid),'messages'),where('from','==',uid),where('rd','==',false)),x=>{
+        if(!cData[uid])return;const a=[];x.forEach(y=>a.push(y.data().at||0));cData[uid].ats=a;drawList()}));
+    });
+    cData=keep;drawList();
+  });
+}
+function drawList(){
+  const box=$('contacts');if(!box||!me)return;
+  const q=$('find').value.trim().toLowerCase(),blocked=myDoc.blocked||[];
+  const nameOf=id=>cData[id].u?cData[id].u.username:(cData[id].name||'deleted user');
+  const ids=Object.keys(cData).filter(id=>nameOf(id).toLowerCase().includes(q)).sort((a,b)=>nameOf(a).localeCompare(nameOf(b)));
+  box.innerHTML='';
+  if(!ids.length){box.innerHTML='<div class="empty">'+(q?'No friend matches.':'No friends yet. Add a username or share your invite link.')+'</div>';return}
+  ids.forEach(id=>{
+    const c=cData[id],u=c.u,name=nameOf(id),r=document.createElement('div');r.className='row';
+    r.append(avatar(u&&u.photo,name,44));
+    const t=document.createElement('div');t.className='rt';
+    const n=document.createElement('b');n.textContent='@'+name;
+    const st=document.createElement('small');st.textContent=u?statusText(u):'account deleted';
+    t.append(n,st);r.append(t);
+    const un=blocked.includes(id)?0:c.ats.filter(a=>a<=Date.now()).length;
+    if(un){const b=document.createElement('span');b.className='badge';b.textContent=un;r.append(b)}
+    r.onclick=()=>{if(u)openChat(id,name)};
+    box.append(r);
+  });
+}
+$('find').oninput=drawList;
+async function addFriend(name){
+  name=name.trim().toLowerCase().replace('@','');if(!name)return;
+  const s=await getDoc(doc(db,'usernames',name));if(!s.exists())return alert('No user named @'+name);
+  const uid=s.data().uid;if(uid===me)return alert('That is you.');
+  await setDoc(doc(db,'users',me,'contacts',uid),{username:name});
+  await setDoc(doc(db,'users',uid,'contacts',me),{username:myName});
+  $('addname').value='';openChat(uid,name);
+}
+$('add').onclick=()=>addFriend($('addname').value);
+$('invite').onclick=async()=>{const l=location.origin+location.pathname+'?add='+myName;
+  try{await navigator.clipboard.writeText(l);alert('Invite link copied:\n'+l)}catch{prompt('Copy your invite link:',l)}};
+
+// ---------- Chat screen ----------
+function updHead(){
+  if(!peer||$('chat').hidden)return;
+  const nm=peerDoc?peerDoc.username:peer.name;
+  $('title').textContent='@'+nm;
+  $('hav').replaceChildren(avatar(peerDoc&&peerDoc.photo,nm,36));
+  const st=typingOn?'typing...':statusText(peerDoc);
+  $('typ').textContent=st;$('typ').style.color=(typingOn||st==='online')?'var(--green)':'var(--mute)';
+}
+function render(){
+  if(!lastSnap||$('chat').hidden)return;
+  const box=$('msgs'),now=Date.now(),items=[],blocked=myDoc.blocked||[];let next=Infinity;
+  box.innerHTML='';
+  lastSnap.forEach(d=>{
+    const m=d.data(),mine=m.from===me,at=m.at||0;
+    if(!mine&&blocked.includes(m.from))return;
+    if(at>now){next=Math.min(next,at);if(!mine)return}
+    items.push({d,m,mine,at,key:at||(m.t?m.t.toMillis():now)});
+  });
+  items.sort((a,b)=>a.key-b.key);
+  items.forEach(({d,m,mine,at,key})=>{
+    const e=document.createElement('div');e.className='m'+(mine?' me':'');
+    if(m.audio){const a=document.createElement('audio');a.controls=true;a.src=m.audio;e.append(a)}
+    else if(m.image){const i=document.createElement('img');i.src=m.image;e.append(i)}
+    else e.append(document.createTextNode(m.text||''));
+    const meta=document.createElement('div');meta.className='meta';
+    if(mine){
+      const pending=at>now;
+      meta.append(document.createTextNode((pending?'Scheduled for ':'')+fmt(key)+' '));
+      if(!pending){const tick=document.createElement('span');tick.textContent=m.seen?'✓✓':'✓';tick.className=m.seen?'seen':'';meta.append(tick)}
+      const del=document.createElement('span');del.textContent=pending?'Cancel':'Delete';del.className='del';
+      del.onclick=()=>{if(confirm(pending?'Cancel this scheduled message?':'Delete this message?'))deleteDoc(d.ref).catch(()=>{})};
+      meta.append(del);
+    }else{
+      meta.textContent=fmt(key);
+      if(!m.rd)updateDoc(d.ref,myDoc.hideSeen?{rd:true}:{rd:true,seen:true}).catch(()=>{});
+    }
+    e.append(meta);box.append(e);
+  });
+  box.scrollTop=box.scrollHeight;
+  clearTimeout(schTimer);
+  if(next<Infinity)schTimer=setTimeout(render,Math.min(next-now+500,2147000000));
+}
+function openChat(uid,name){
+  peer={uid,name};peerDoc=null;typingOn=false;show('chat');updHead();
+  unsubMsgs&&unsubMsgs();unsubTyp&&unsubTyp();unsubPeer&&unsubPeer();lastSnap=null;
+  unsubMsgs=onSnapshot(query(collection(db,'chats',cid(me,uid),'messages'),orderBy('t')),s=>{lastSnap=s;render()});
+  unsubTyp=onSnapshot(doc(db,'chats',cid(me,uid),'typing',uid),s=>{
+    typingOn=!!(s.data()&&s.data().on);updHead();
+    clearTimeout(typTimer);if(typingOn)typTimer=setTimeout(()=>{typingOn=false;updHead()},6000);
+  });
+  unsubPeer=onSnapshot(doc(db,'users',uid),s=>{peerDoc=s.exists()?s.data():null;updHead()});
+}
+$('back').onclick=()=>{unsubMsgs&&unsubMsgs();unsubTyp&&unsubTyp();unsubPeer&&unsubPeer();clearTimeout(schTimer);lastSnap=null;show('list');drawList()};
+
+// Friend profile + block
+function openProf(){
+  const nm=peerDoc?peerDoc.username:peer.name,b=(myDoc.blocked||[]).includes(peer.uid);
+  $('pav').replaceChildren(avatar(peerDoc&&peerDoc.photo,nm,96));
+  $('pname').textContent='@'+nm;$('pst').textContent=statusText(peerDoc);
+  $('pBlk').textContent=b?'Unblock':'Block';$('prof').hidden=false;
+}
+$('hinfo').onclick=()=>{if(peer)openProf()};
+$('pClose').onclick=()=>{$('prof').hidden=true};
+$('pBlk').onclick=async()=>{
+  const b=(myDoc.blocked||[]).includes(peer.uid);
+  await updateDoc(doc(db,'users',me),{blocked:b?arrayRemove(peer.uid):arrayUnion(peer.uid)}).catch(()=>{});
+  $('prof').hidden=true;
+};
+
+// ---------- Sending: text, scheduled, photo, voice ----------
+const blockedByMe=()=>(myDoc.blocked||[]).includes(peer.uid);
+const sendMsg=x=>{
+  if(blockedByMe()){alert('Unblock @'+peer.name+' to send messages.');return Promise.resolve()}
+  return addDoc(collection(db,'chats',cid(me,peer.uid),'messages'),{from:me,seen:false,rd:false,t:serverTimestamp(),...x});
+};
+let idle,lastSent=0;
+const typRef=()=>doc(db,'chats',cid(me,peer.uid),'typing',me);
+$('txt').oninput=()=>{
+  if(Date.now()-lastSent>4000){lastSent=Date.now();setDoc(typRef(),{on:true,n:lastSent}).catch(()=>{})}
+  clearTimeout(idle);idle=setTimeout(()=>{lastSent=0;setDoc(typRef(),{on:false}).catch(()=>{})},2500);
+};
+const stopTyping=()=>{clearTimeout(idle);lastSent=0;setDoc(typRef(),{on:false}).catch(()=>{})};
+const sendText=()=>{
+  const t=$('txt').value.trim();if(!t)return;
+  if(blockedByMe())return alert('Unblock @'+peer.name+' to send messages.');
+  $('txt').value='';stopTyping();sendMsg({text:t});
+};
+$('txt').onkeydown=e=>{if(e.key==='Enter')sendText()};
+
+let lp,lpFired=false;
+$('send').onpointerdown=()=>{lpFired=false;lp=setTimeout(()=>{lpFired=true;openSched()},600)};
+['onpointerup','onpointerleave','onpointercancel'].forEach(k=>{$('send')[k]=()=>clearTimeout(lp)});
+$('send').oncontextmenu=e=>e.preventDefault();
+$('send').onclick=()=>{if(lpFired){lpFired=false;return}sendText()};
+
+const loc=d=>{const p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes())};
+function openSched(){
+  if(!$('txt').value.trim())return alert('Type your message first, then hold Send.');
+  $('when').min=loc(new Date());$('when').value=loc(new Date(Date.now()+3600000));$('sched').hidden=false;
+}
+$('schNo').onclick=()=>{$('sched').hidden=true};
+$('schOk').onclick=()=>{
+  const at=new Date($('when').value).getTime(),t=$('txt').value.trim();
+  if(!at||at<Date.now()+30000)return alert('Pick a time in the future.');
+  if(!t){$('sched').hidden=true;return}
+  if(blockedByMe()){$('sched').hidden=true;return alert('Unblock @'+peer.name+' to send messages.')}
+  $('txt').value='';stopTyping();$('sched').hidden=true;
+  sendMsg({text:t,at});
+};
+
+$('photo').onclick=()=>$('file').click();
+$('file').onchange=e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  const img=new Image();
+  img.onload=()=>{
+    const s=Math.min(1,800/Math.max(img.width,img.height));
+    const c=document.createElement('canvas');c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+    const d=c.toDataURL('image/jpeg',0.6);URL.revokeObjectURL(img.src);
+    if(d.length>900000)return alert('Photo is too big.');
+    sendMsg({image:d});
+  };
+  img.onerror=()=>alert('Could not read that photo.');
+  img.src=URL.createObjectURL(f);
+};
+
+let rec,chunks;
+$('mic').onclick=async()=>{
+  if(rec&&rec.state==='recording'){rec.stop();return}
+  try{
+    const st=await navigator.mediaDevices.getUserMedia({audio:true});
+    rec=new MediaRecorder(st,{audioBitsPerSecond:24000});chunks=[];
+    rec.ondataavailable=e=>chunks.push(e.data);
+    rec.onstop=()=>{st.getTracks().forEach(t=>t.stop());$('mic').textContent='Mic';
+      const b=new Blob(chunks,{type:rec.mimeType});
+      if(b.size>600000)return alert('Voice message too long. Keep it under 3 minutes.');
+      const r=new FileReader();r.onload=()=>sendMsg({audio:r.result});r.readAsDataURL(b)};
+    rec.start();$('mic').textContent='Stop';
+  }catch{alert('Allow microphone access to send voice messages.')}
+};
+
+// ---------- Settings ----------
+const sm=t=>{$('sMsg').textContent=t};
+$('setBtn').onclick=()=>{
+  sm('');$('sHide').checked=!!myDoc.hideSeen;$('sTheme').value=theme();
+  $('sav').replaceChildren(avatar(myDoc.photo,myName,64));show('settings');
+};
+$('sBack').onclick=()=>show('list');
+$('sPic').onclick=()=>$('sFile').click();
+$('sFile').onchange=e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  squarePic(f,160,p=>{
+    updateDoc(doc(db,'users',me),{photo:p}).then(()=>{$('sav').replaceChildren(avatar(p,myName,64));sm('Picture saved.')}).catch(x=>sm(x.message));
+  });
+};
+$('sTheme').onchange=()=>{try{localStorage.setItem('faz-theme',$('sTheme').value)}catch{}applyTheme()};
+$('sHide').onchange=()=>updateDoc(doc(db,'users',me),{hideSeen:$('sHide').checked}).catch(()=>{});
+
+$('sUnGo').onclick=async()=>{
+  const n=$('sUn').value.trim().toLowerCase();
+  if(!/^[a-z0-9_]{3,20}$/.test(n))return sm('Username: 3-20 letters, numbers or _');
+  if(n===myName)return sm('That is already your username.');
+  try{
+    await runTransaction(db,async t=>{
+      const r=doc(db,'usernames',n);if((await t.get(r)).exists())throw new Error('taken');
+      t.set(r,{uid:me});t.delete(doc(db,'usernames',myName));t.update(doc(db,'users',me),{username:n});
+    });
+    myName=n;$('who').textContent='@'+n;$('sUn').value='';sm('Username changed to @'+n);
+  }catch(x){sm(x.message==='taken'?'That username is taken.':'Error: '+(x.code||x.message))}
+};
+const reauth=pw=>reauthenticateWithCredential(auth.currentUser,EmailAuthProvider.credential(auth.currentUser.email,pw));
+$('sPwGo').onclick=async()=>{
+  const o=$('sOld').value,n=$('sNew').value;
+  if(n.length<6)return sm('New password needs 6+ characters.');
+  try{await reauth(o);await updatePassword(auth.currentUser,n);$('sOld').value='';$('sNew').value='';sm('Password changed.')}
+  catch(x){sm((x.code||x.message).replace('auth/',''))}
+};
+$('sDelGo').onclick=async()=>{
+  if(!confirm('Delete your account for good? This cannot be undone.'))return;
+  try{
+    await reauth($('sDel').value);
+    const cs=await getDocs(collection(db,'users',me,'contacts'));
+    for(const d of cs.docs){await deleteDoc(doc(db,'users',d.id,'contacts',me)).catch(()=>{});await deleteDoc(d.ref).catch(()=>{})}
+    await deleteDoc(doc(db,'usernames',myName)).catch(()=>{});
+    await deleteDoc(doc(db,'users',me));
+    await deleteUser(auth.currentUser);
+  }catch(x){sm((x.code||x.message).replace('auth/',''))}
+};
+
+// ---------- Voice + video calls (WebRTC, signalling through Firestore) ----------
+const ICE={iceServers:[{urls:'stun:stun.l.google.com:19302'}]};
+let pc,stream,callRef,role,seen=0,unsubCall,ringing=false,inc;
+async function media(video){
+  stream=await navigator.mediaDevices.getUserMedia({audio:true,video:video?{facingMode:'user'}:false});
+  $('local').srcObject=stream;$('local').hidden=!video;$('call').hidden=false;
+  pc=new RTCPeerConnection(ICE);seen=0;
+  stream.getTracks().forEach(t=>pc.addTrack(t,stream));
+  pc.ontrack=e=>{$('remote').srcObject=e.streams[0]};
+  pc.onconnectionstatechange=()=>{if(['failed','closed'].includes(pc.connectionState))endCall(true)};
+}
+async function sync(d){
+  if(!pc)return;
+  try{
+    if(role==='caller'&&d.answer&&!pc.remoteDescription)await pc.setRemoteDescription(JSON.parse(d.answer));
+    if(!pc.remoteDescription)return;
+    const c=(role==='caller'?d.calleeC:d.callerC)||[];
+    while(seen<c.length)pc.addIceCandidate(JSON.parse(c[seen++])).catch(()=>{});
+  }catch(x){}
+}
+async function startCall(video){
+  if(!peer)return;
+  try{await media(video)}catch{return alert('Allow microphone/camera access to call.')}
+  role='caller';callRef=doc(db,'calls',peer.uid);
+  await setDoc(callRef,{from:me,fromName:myName,video,callerC:[],calleeC:[]});
+  pc.onicecandidate=e=>e.candidate&&updateDoc(callRef,{callerC:arrayUnion(JSON.stringify(e.candidate))}).catch(()=>{});
+  const o=await pc.createOffer();await pc.setLocalDescription(o);
+  await updateDoc(callRef,{offer:JSON.stringify(pc.localDescription)});
+  unsubCall=onSnapshot(callRef,s=>s.exists()?sync(s.data()):endCall(true));
+}
+function watchCalls(){
+  unsubCalls=onSnapshot(doc(db,'calls',me),s=>{
+    const d=s.data();
+    if(!d){if(ringing&&!pc){ringing=false;$('incoming').hidden=true}return}
+    if((myDoc.blocked||[]).includes(d.from))return;
+    if(d.offer&&!d.answer&&!pc&&!ringing){ringing=true;inc=d;$('callerName').textContent='@'+d.fromName+(d.video?' (video)':' (voice)');$('incoming').hidden=false}
+  });
+}
+$('acc').onclick=async()=>{
+  $('incoming').hidden=true;ringing=false;peer={uid:inc.from,name:inc.fromName};
+  try{await media(inc.video)}catch{alert('Allow microphone/camera access.');return deleteDoc(doc(db,'calls',me))}
+  role='callee';callRef=doc(db,'calls',me);
+  pc.onicecandidate=e=>e.candidate&&updateDoc(callRef,{calleeC:arrayUnion(JSON.stringify(e.candidate))}).catch(()=>{});
+  await pc.setRemoteDescription(JSON.parse(inc.offer));
+  const a=await pc.createAnswer();await pc.setLocalDescription(a);
+  await updateDoc(callRef,{answer:JSON.stringify(pc.localDescription)});
+  unsubCall=onSnapshot(callRef,s=>s.exists()?sync(s.data()):endCall(true));
+};
+$('dec').onclick=()=>{$('incoming').hidden=true;ringing=false;deleteDoc(doc(db,'calls',me))};
+function endCall(remote){
+  unsubCall&&unsubCall();unsubCall=null;
+  stream&&stream.getTracks().forEach(t=>t.stop());stream=null;
+  if(pc){pc.onconnectionstatechange=null;pc.close();pc=null}
+  $('call').hidden=true;$('remote').srcObject=null;
+  if(callRef){const r=callRef;callRef=null;deleteDoc(r).catch(()=>{})}
+}
+$('hang').onclick=()=>endCall();
+$('vc').onclick=()=>startCall(false);$('vid').onclick=()=>startCall(true);
+</script>
+</body></html>
